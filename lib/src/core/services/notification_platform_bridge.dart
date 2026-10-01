@@ -19,6 +19,8 @@ class NotificationPlatformBridge {
     if (!isIOS) return false;
     try {
       return await _channel.invokeMethod<bool>('isBadgeSupported') ?? false;
+    } on PlatformException {
+      return false;
     } on MissingPluginException {
       return false;
     }
@@ -32,6 +34,8 @@ class NotificationPlatformBridge {
             'count': count,
           }) ??
           false;
+    } on PlatformException {
+      return false;
     } on MissingPluginException {
       return false;
     }
@@ -42,6 +46,8 @@ class NotificationPlatformBridge {
     if (!isIOS) return null;
     try {
       return await _channel.invokeMethod<int>('getBadgeCount');
+    } on PlatformException {
+      return null;
     } on MissingPluginException {
       return null;
     }

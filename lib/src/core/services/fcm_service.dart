@@ -20,7 +20,6 @@ class FCMService implements FCMServiceInterface {
 
   // Cache for initial message (can only be called once per app launch)
   RemoteMessage? _cachedInitialMessage;
-  bool _hasCheckedInitialMessage = false;
 
   /// Singleton instance
   static FCMService get instance {
@@ -309,8 +308,8 @@ class FCMService implements FCMServiceInterface {
         return null;
       }
 
-      // Return cached message if we've already checked
-      if (_hasCheckedInitialMessage) {
+      // Return cached message if we've already found one
+      if (_cachedInitialMessage != null) {
         return _cachedInitialMessage;
       }
 
@@ -322,32 +321,30 @@ class FCMService implements FCMServiceInterface {
       final RemoteMessage? message = await _firebaseMessaging!
           .getInitialMessage();
 
-      // Cache the result (even if null)
-      _cachedInitialMessage = message;
-      _hasCheckedInitialMessage = true;
+      if (message != null) {
+        _cachedInitialMessage = message;
+        _logMessage('[FCMService] Initial message: found');
+        return message;
+      }
 
-      // If no message found and we're on iOS, try a different approach
-      if (message == null && isIOS) {
-        // Sometimes on iOS, we need to check if Firebase is properly initialized
+      // If no message found and we're on iOS, try a delayed retry for iOS race conditions
+      if (isIOS) {
         try {
-          // Force a small delay and try again (iOS timing issue)
           await Future.delayed(const Duration(milliseconds: 100));
           final RemoteMessage? retryMessage = await _firebaseMessaging!
               .getInitialMessage();
           if (retryMessage != null) {
-            // Update cache with retry result
             _cachedInitialMessage = retryMessage;
+            _logMessage('[FCMService] Initial message: found on retry');
             return retryMessage;
           }
-        } catch (retryError) {
+        } catch (_) {
           // iOS retry failed, continue with null result
         }
       }
 
-      _logMessage(
-        '[FCMService] Initial message: ${message != null ? 'found' : 'none'}',
-      );
-      return message;
+      _logMessage('[FCMService] Initial message: none');
+      return null;
     } catch (error, stack) {
       _logMessage('[FCMService] Initial message error: $error');
       _logMessage('[FCMService] Stack trace: $stack');
@@ -358,7 +355,6 @@ class FCMService implements FCMServiceInterface {
   /// Clears the cached initial message (useful for testing)
   void clearInitialMessageCache() {
     _cachedInitialMessage = null;
-    _hasCheckedInitialMessage = false;
   }
 
   @override

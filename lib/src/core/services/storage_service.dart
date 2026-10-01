@@ -97,14 +97,32 @@ class StorageService implements StorageServiceInterface {
           : [];
 
       // Check if message already exists
-      final int messageHash = message.messageId.hashCode;
-      final bool isDuplicate = currentMessages.any((msg) {
-        return msg['messageId']?.hashCode == messageHash;
-      });
+      final String? messageId =
+          message.messageId?.toString() ??
+          (message is RemoteMessage ? message.data['id']?.toString() : null);
+      final bool isDuplicate;
+      if (messageId != null && messageId.isNotEmpty) {
+        isDuplicate = currentMessages.any((Map<String, dynamic> msg) {
+          return msg['messageId']?.toString() == messageId ||
+              (msg['data'] is Map &&
+                  (msg['data'] as Map)['id']?.toString() == messageId);
+        });
+      } else {
+        final Map<String, dynamic> messageMap = Map<String, dynamic>.from(
+          message.toMap() as Map,
+        );
+        final String encodedNew = jsonEncode(messageMap);
+        isDuplicate = currentMessages.any((Map<String, dynamic> msg) {
+          return jsonEncode(msg) == encodedNew;
+        });
+      }
 
       if (!isDuplicate) {
         // Add new message
-        currentMessages.add(message.toMap());
+        final Map<String, dynamic> messageMap = Map<String, dynamic>.from(
+          message.toMap() as Map,
+        );
+        currentMessages.add(messageMap);
         if (currentMessages.length > _maxStoredNotifications) {
           currentMessages.removeRange(
             0,
@@ -118,9 +136,7 @@ class StorageService implements StorageServiceInterface {
           jsonEncode(currentMessages),
         );
 
-        _logMessage(
-          '[StorageService] Notification saved: ${message.messageId}',
-        );
+        _logMessage('[StorageService] Notification saved: $messageId');
       }
     } catch (error, stack) {
       _logMessage('[StorageService] Save notification error: $error');
@@ -137,10 +153,13 @@ class StorageService implements StorageServiceInterface {
       );
 
       if (storedData != null) {
-        final List<dynamic> jsonList = jsonDecode(storedData);
+        final List<dynamic> jsonList = jsonDecode(storedData) as List<dynamic>;
         final List<RemoteMessage> restoredMessages = jsonList
-            .cast<Map<String, dynamic>>()
-            .map((data) => RemoteMessage.fromMap(data))
+            .whereType<Map>()
+            .map(
+              (Map data) =>
+                  RemoteMessage.fromMap(Map<String, dynamic>.from(data)),
+            )
             .toList();
 
         _logMessage(

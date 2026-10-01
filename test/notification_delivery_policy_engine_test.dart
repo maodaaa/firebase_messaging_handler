@@ -168,5 +168,55 @@ void main() {
 
       expect(decision.reason, 'category_daily_cap');
     });
+
+    test('resets daily cap on the next calendar day', () async {
+      final InMemoryNotificationPreferencesRepository repository =
+          InMemoryNotificationPreferencesRepository();
+      final NotificationPreferencesController controller =
+          NotificationPreferencesController(repository: repository);
+      await controller.load();
+      final _MemoryStateStore state = _MemoryStateStore();
+      const NotificationDeliveryPolicy policy = NotificationDeliveryPolicy(
+        perCategoryDailyCap: 1,
+      );
+      final NotificationDeliveryPolicyEngine engine =
+          NotificationDeliveryPolicyEngine(
+            preferencesController: controller,
+            policy: policy,
+            stateStore: state,
+          );
+      final DateTime day1 = DateTime(2026, 3, 10, 10);
+      engine.registerDelivery(
+        NotificationDeliveryRequest(
+          surface: NotificationDeliverySurface.push,
+          lifecycle: NotificationLifecycle.background,
+          messageId: 'first',
+          categoryId: 'orders',
+          scheduledAt: day1,
+        ),
+      );
+
+      final NotificationDeliveryDecision decisionSameDay = engine.evaluate(
+        NotificationDeliveryRequest(
+          surface: NotificationDeliverySurface.push,
+          lifecycle: NotificationLifecycle.background,
+          messageId: 'second',
+          categoryId: 'orders',
+          scheduledAt: DateTime(2026, 3, 10, 15),
+        ),
+      );
+      expect(decisionSameDay.isAllowed, isFalse);
+
+      final NotificationDeliveryDecision decisionNextDay = engine.evaluate(
+        NotificationDeliveryRequest(
+          surface: NotificationDeliverySurface.push,
+          lifecycle: NotificationLifecycle.background,
+          messageId: 'third',
+          categoryId: 'orders',
+          scheduledAt: DateTime(2026, 3, 11, 9),
+        ),
+      );
+      expect(decisionNextDay.isAllowed, isTrue);
+    });
   });
 }

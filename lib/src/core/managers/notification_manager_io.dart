@@ -1054,9 +1054,9 @@ class NotificationManager {
         message.data,
       );
       final String? title =
-          data[titleKey] as String? ?? message.notification?.title;
+          data[titleKey]?.toString() ?? message.notification?.title;
       final String? body =
-          data[bodyKey] as String? ?? message.notification?.body;
+          data[bodyKey]?.toString() ?? message.notification?.body;
 
       if ((title == null || title.isEmpty) && (body == null || body.isEmpty)) {
         return;
@@ -1573,6 +1573,8 @@ class NotificationManager {
       _backgroundHandlerRegistered = false;
       _backgroundMessageCallback = null;
       _dataOnlyMessageBridge = null;
+      _runtimeInitialized = false;
+      _pendingClickEvents.clear();
       _logMessage('[NotificationManager] Disposed');
     } catch (error, stack) {
       _logMessage('[NotificationManager] Dispose error: $error');
@@ -1735,9 +1737,12 @@ class NotificationManager {
               '[NotificationManager] iOS foreground notification handled by system',
             );
           }
-        } else {
+        } else if (kIsWeb) {
           // Web platform
           await _showWebNotification(message);
+        } else {
+          // Desktop IO platforms (macOS, Linux, Windows)
+          await _showDesktopNotification(message);
         }
       }
     } catch (error, stack) {
@@ -1918,7 +1923,8 @@ class NotificationManager {
   }
 
   String _messageKey(RemoteMessage message) {
-    return message.messageId ??
+    return message.data['id']?.toString() ??
+        message.messageId ??
         message.data['idempotencyKey']?.toString() ??
         message.data['dedupeKey']?.toString() ??
         message.data['messageId']?.toString() ??
@@ -2028,6 +2034,43 @@ class NotificationManager {
       hash = (hash * 0x01000193) & 0xffffffff;
     }
     return hash;
+  }
+
+  Future<void> _showDesktopNotification(RemoteMessage message) async {
+    try {
+      final RemoteNotification? notification = message.notification;
+      if (notification == null) return;
+
+      final NotificationDeliveryRequest request = _requestForMessage(
+        message,
+        surface: NotificationDeliverySurface.local,
+        lifecycle: NotificationLifecycle.foreground,
+      );
+      final NotificationDeliveryDecision decision = _evaluate(request);
+      if (!decision.isAllowed) return;
+
+      final bool shown = await _notificationService.showNotification(
+        id: _notificationIdFor(message),
+        title: notification.title ?? '',
+        body: notification.body ?? '',
+        payload: message.data,
+        category: message.category ?? message.data['category']?.toString(),
+      );
+      if (shown) {
+        _registerDelivery(request);
+      } else {
+        _emitEvent(
+          NotificationDeliveryEventType.failed,
+          request,
+          reason: 'Local desktop presentation failed',
+        );
+      }
+    } catch (error, stack) {
+      _logMessage(
+        '[NotificationManager] Show desktop notification error: $error',
+      );
+      _logMessage('[NotificationManager] Stack trace: $stack');
+    }
   }
 
   Future<void> _showWebNotification(RemoteMessage message) async {

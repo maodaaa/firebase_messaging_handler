@@ -173,5 +173,5 @@ class NotificationDeliveryPolicyEngine {
       '${date.day.toString().padLeft(2, '0')}';
 
   static DateTime _nextDay(DateTime date) =>
-      DateTime(date.year, date.month, date.day).add(const Duration(days: 1));
+      DateTime(date.year, date.month, date.day + 1);
 }

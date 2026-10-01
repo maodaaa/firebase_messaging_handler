@@ -59,6 +59,47 @@ void main() {
       final page2 = await storage.fetch(page: 1, pageSize: 2);
       expect(page2.length, 1);
     });
+
+    test(
+      'concurrent upserts do not lose items due to race conditions',
+      () async {
+        final storage = InboxStorageService();
+        final now = DateTime.now();
+        await Future.wait(<Future<void>>[
+          storage.upsert(
+            NotificationInboxItem(
+              id: '1',
+              title: '1',
+              body: 'B',
+              timestamp: now,
+            ),
+          ),
+          storage.upsert(
+            NotificationInboxItem(
+              id: '2',
+              title: '2',
+              body: 'B',
+              timestamp: now.add(const Duration(seconds: 1)),
+            ),
+          ),
+          storage.upsert(
+            NotificationInboxItem(
+              id: '3',
+              title: '3',
+              body: 'B',
+              timestamp: now.add(const Duration(seconds: 2)),
+            ),
+          ),
+        ]);
+        final items = await storage.fetch(page: 0, pageSize: 10);
+        expect(items.length, 3);
+        expect(items.map((NotificationInboxItem i) => i.id).toSet(), <String>{
+          '1',
+          '2',
+          '3',
+        });
+      },
+    );
   });
 
   group('InMemoryInboxStorage', () {

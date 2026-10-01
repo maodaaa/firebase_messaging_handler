@@ -8,6 +8,11 @@ import 'dart:js_interop_unsafe';
 @JS('Notification')
 external JSObject? get _notificationCtor;
 
+@JS('Notification')
+extension type _JSNotification._(JSObject _) implements JSObject {
+  external _JSNotification(JSString title, [JSObject? options]);
+}
+
 @JS('navigator')
 external JSObject get _navigator;
 
@@ -94,18 +99,19 @@ Future<bool> showWebNotification({
     if (getWebNotificationPermission() != 'granted') return false;
     final ctor = _notificationCtor;
     if (ctor == null) return false;
-    final opts = {
+    final Map<String, dynamic> cleanOpts = <String, dynamic>{
       'body': body,
       'icon': icon,
-      'badge': badge,
-      'image': image,
+      'badge': ?badge,
+      'image': ?image,
       'tag': tag ?? 'firebase-notification',
       'renotify': renotify,
       'requireInteraction': requireInteraction,
       'silent': silent,
       if (actions.isNotEmpty) 'actions': actions,
       'data': data,
-    }.jsify();
+    };
+    final JSObject? opts = cleanOpts.jsify() as JSObject?;
     if (actions.isNotEmpty) {
       final JSObject? serviceWorker = _navigator.getProperty<JSObject?>(
         'serviceWorker'.toJS,
@@ -122,7 +128,7 @@ Future<bool> showWebNotification({
           )
           .toDart;
     } else {
-      ctor.callMethod<JSObject>('new'.toJS, title.toJS, opts!);
+      _JSNotification(title.toJS, opts);
     }
     return true;
   } catch (_) {

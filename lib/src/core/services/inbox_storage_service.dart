@@ -17,6 +17,13 @@ class InboxStorageService implements NotificationInboxStorageInterface {
   final Future<SharedPreferences> _prefsFuture;
   final int _maxItems;
   static const int _defaultPageSize = 20;
+  Future<void> _writeQueue = Future<void>.value();
+
+  Future<T> _synchronized<T>(Future<T> Function() action) {
+    final Future<T> result = _writeQueue.then((_) => action());
+    _writeQueue = result.then<void>((_) => null, onError: (_) => null);
+    return result;
+  }
 
   @override
   Future<List<NotificationInboxItem>> fetch({
@@ -37,80 +44,90 @@ class InboxStorageService implements NotificationInboxStorageInterface {
   }
 
   @override
-  Future<void> upsert(NotificationInboxItem item) async {
-    final List<NotificationInboxItem> items = await _readAll();
-    final List<NotificationInboxItem> filtered = items
-        .where((NotificationInboxItem existing) => existing.id != item.id)
-        .toList();
-    filtered.add(item);
-    filtered.sort(
-      (NotificationInboxItem a, NotificationInboxItem b) =>
-          b.timestamp.compareTo(a.timestamp),
-    );
-    if (filtered.length > _maxItems) {
-      filtered.removeRange(_maxItems, filtered.length);
-    }
-    await _writeAll(filtered);
-  }
-
-  @override
-  Future<void> upsertAll(List<NotificationInboxItem> items) async {
-    if (items.isEmpty) {
-      return;
-    }
-    final List<NotificationInboxItem> current = await _readAll();
-    final Map<String, NotificationInboxItem> merged =
-        <String, NotificationInboxItem>{
-          for (final NotificationInboxItem item in current) item.id: item,
-        };
-    for (final NotificationInboxItem item in items) {
-      merged[item.id] = item;
-    }
-    final List<NotificationInboxItem> ordered = merged.values.toList()
-      ..sort(
+  Future<void> upsert(NotificationInboxItem item) {
+    return _synchronized(() async {
+      final List<NotificationInboxItem> items = await _readAll();
+      final List<NotificationInboxItem> filtered = items
+          .where((NotificationInboxItem existing) => existing.id != item.id)
+          .toList();
+      filtered.add(item);
+      filtered.sort(
         (NotificationInboxItem a, NotificationInboxItem b) =>
             b.timestamp.compareTo(a.timestamp),
       );
-    if (ordered.length > _maxItems) {
-      ordered.removeRange(_maxItems, ordered.length);
-    }
-    await _writeAll(ordered);
+      if (filtered.length > _maxItems) {
+        filtered.removeRange(_maxItems, filtered.length);
+      }
+      await _writeAll(filtered);
+    });
   }
 
   @override
-  Future<void> markRead(List<String> ids, {bool isRead = true}) async {
+  Future<void> upsertAll(List<NotificationInboxItem> items) {
+    if (items.isEmpty) {
+      return Future<void>.value();
+    }
+    return _synchronized(() async {
+      final List<NotificationInboxItem> current = await _readAll();
+      final Map<String, NotificationInboxItem> merged =
+          <String, NotificationInboxItem>{
+            for (final NotificationInboxItem item in current) item.id: item,
+          };
+      for (final NotificationInboxItem item in items) {
+        merged[item.id] = item;
+      }
+      final List<NotificationInboxItem> ordered = merged.values.toList()
+        ..sort(
+          (NotificationInboxItem a, NotificationInboxItem b) =>
+              b.timestamp.compareTo(a.timestamp),
+        );
+      if (ordered.length > _maxItems) {
+        ordered.removeRange(_maxItems, ordered.length);
+      }
+      await _writeAll(ordered);
+    });
+  }
+
+  @override
+  Future<void> markRead(List<String> ids, {bool isRead = true}) {
     if (ids.isEmpty) {
-      return;
+      return Future<void>.value();
     }
-    final List<NotificationInboxItem> items = await _readAll();
-    final Set<String> targetIds = ids.toSet();
-    final List<NotificationInboxItem> updated = items
-        .map(
-          (NotificationInboxItem item) => targetIds.contains(item.id)
-              ? item.copyWith(isRead: isRead)
-              : item,
-        )
-        .toList();
-    await _writeAll(updated);
+    return _synchronized(() async {
+      final List<NotificationInboxItem> items = await _readAll();
+      final Set<String> targetIds = ids.toSet();
+      final List<NotificationInboxItem> updated = items
+          .map(
+            (NotificationInboxItem item) => targetIds.contains(item.id)
+                ? item.copyWith(isRead: isRead)
+                : item,
+          )
+          .toList();
+      await _writeAll(updated);
+    });
   }
 
   @override
-  Future<void> delete(List<String> ids) async {
+  Future<void> delete(List<String> ids) {
     if (ids.isEmpty) {
-      return;
+      return Future<void>.value();
     }
-    final Set<String> targetIds = ids.toSet();
-    final List<NotificationInboxItem> items = await _readAll();
-    final List<NotificationInboxItem> remaining = items
-        .where((NotificationInboxItem item) => !targetIds.contains(item.id))
-        .toList();
-    await _writeAll(remaining);
+    return _synchronized(() async {
+      final Set<String> targetIds = ids.toSet();
+      final List<NotificationInboxItem> items = await _readAll();
+      final List<NotificationInboxItem> remaining = items
+          .where((NotificationInboxItem item) => !targetIds.contains(item.id))
+          .toList();
+      await _writeAll(remaining);
+    });
   }
 
   @override
-  Future<void> clear() async {
-    final SharedPreferences prefs = await _prefsFuture;
-    await prefs.remove(FirebaseMessagingHandlerConstants.inboxItemsPrefKey);
+  Future<void> clear() {
+    return _synchronized(() async {
+      final SharedPreferences prefs = await _prefsFuture;
+      await prefs.remove(FirebaseMessagingHandlerConstants.inboxItemsPrefKey);
+    });
   }
 
   @override

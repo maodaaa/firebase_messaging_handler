@@ -49,6 +49,7 @@ class NotificationManager {
   final FCMService _fcmService = FCMService.instance;
   final InAppMessageManager _inAppMessageManager = InAppMessageManager.instance;
   StreamController<NotificationData?>? _clickStreamController;
+  final List<NotificationData?> _pendingClickEvents = <NotificationData?>[];
   NotificationInboxStorageInterface _inboxStorage = InboxStorageService();
 
   UnifiedMessageHandler? _unifiedMessageHandler;
@@ -156,8 +157,7 @@ class NotificationManager {
   }
 
   void emitTestClick(NotificationData data) {
-    _ensureControllers();
-    _clickStreamController!.add(data);
+    _emitOrQueueClick(data);
   }
 
   Future<NotificationData?> getInitialNotificationData() async {
@@ -632,6 +632,7 @@ class NotificationManager {
     await _tokenRefreshSubscription?.cancel();
     await _clickStreamController?.close();
     await _inAppMessageManager.dispose();
+    _pendingClickEvents.clear();
     _clickStreamController = null;
     _foregroundMessageSubscription = null;
     _openedMessageSubscription = null;
@@ -731,10 +732,11 @@ class NotificationManager {
           : NotificationLifecycle.resume,
     );
     _emitEvent(NotificationDeliveryEventType.opened, request);
-    _ensureControllers();
-    _clickStreamController!.add(
-      _notificationDataFromMessage(message, isFromTerminated: isFromTerminated),
+    final NotificationData clickData = _notificationDataFromMessage(
+      message,
+      isFromTerminated: isFromTerminated,
     );
+    _emitOrQueueClick(clickData);
   }
 
   void _handleServiceWorkerEvent(Map<String, dynamic> event) {
@@ -776,8 +778,7 @@ class NotificationManager {
         data: data,
       ),
     );
-    _ensureControllers();
-    _clickStreamController!.add(
+    _emitOrQueueClick(
       NotificationData(
         payload: data,
         title: data['title']?.toString(),
@@ -796,7 +797,31 @@ class NotificationManager {
   }
 
   void _ensureControllers() {
-    _clickStreamController ??= StreamController<NotificationData?>.broadcast();
+    _clickStreamController ??= StreamController<NotificationData?>.broadcast(
+      onListen: () {
+        if (_pendingClickEvents.isEmpty) {
+          return;
+        }
+        for (final NotificationData? event in List<NotificationData?>.from(
+          _pendingClickEvents,
+        )) {
+          _clickStreamController?.add(event);
+        }
+        _pendingClickEvents.clear();
+      },
+    );
+  }
+
+  void _emitOrQueueClick(NotificationData? event) {
+    if (event == null) {
+      return;
+    }
+    _ensureControllers();
+    if (_clickStreamController != null && _clickStreamController!.hasListener) {
+      _clickStreamController!.add(event);
+    } else {
+      _pendingClickEvents.add(event);
+    }
   }
 
   Future<void> _restoreTopics() async {

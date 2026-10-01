@@ -20,13 +20,13 @@ import '../interfaces/notification_state_store.dart';
 
 /// Background action entry point used by `flutter_local_notifications`.
 @pragma('vm:entry-point')
-void firebaseMessagingHandlerNotificationTapBackground(NotificationResponse response) {
+Future<void> firebaseMessagingHandlerNotificationTapBackground(
+  NotificationResponse response,
+) async {
   WidgetsFlutterBinding.ensureInitialized();
-  unawaited(
-    FirebaseMessagingHandlerNotificationService.instance.handleNotificationResponse(
-      response,
-      lifecycle: NotificationLifecycle.background,
-    ),
+  await FirebaseMessagingHandlerNotificationService.instance.handleNotificationResponse(
+    response,
+    lifecycle: NotificationLifecycle.background,
   );
 }
 
@@ -165,6 +165,18 @@ class FirebaseMessagingHandlerNotificationService implements NotificationService
       }
 
       _ensureInitialized();
+      final DarwinNotificationDetails darwinDetails =
+          iosDetailsOverride ??
+          DarwinNotificationDetails(
+            presentAlert: true,
+            presentSound: true,
+            presentBadge: true,
+            presentBanner: true,
+            presentList: true,
+            categoryIdentifier: category,
+            threadIdentifier: threadIdentifier,
+            subtitle: groupAlertSummary,
+          );
       final NotificationDetails notificationDetails = NotificationDetails(
         android:
             androidDetailsOverride ??
@@ -179,18 +191,8 @@ class FirebaseMessagingHandlerNotificationService implements NotificationService
                   ? GroupAlertBehavior.summary
                   : GroupAlertBehavior.all,
             ),
-        iOS:
-            iosDetailsOverride ??
-            DarwinNotificationDetails(
-              presentAlert: true,
-              presentSound: true,
-              presentBadge: true,
-              presentBanner: true,
-              presentList: true,
-              categoryIdentifier: category,
-              threadIdentifier: threadIdentifier,
-              subtitle: groupAlertSummary,
-            ),
+        iOS: darwinDetails,
+        macOS: darwinDetails,
         linux: linuxDetailsOverride,
         windows: windowsDetailsOverride,
       );
@@ -254,6 +256,14 @@ class FirebaseMessagingHandlerNotificationService implements NotificationService
             presentBanner: true,
             presentList: true,
           ),
+          macOS: DarwinNotificationDetails(
+            categoryIdentifier: actionCategoryId,
+            presentAlert: true,
+            presentSound: true,
+            presentBadge: false,
+            presentBanner: true,
+            presentList: true,
+          ),
         ),
         payload: jsonEncode({
           'title': title,
@@ -295,7 +305,16 @@ class FirebaseMessagingHandlerNotificationService implements NotificationService
         return false;
       }
 
-      final notificationDetails = NotificationDetails(
+      final DarwinNotificationDetails darwinDetails = DarwinNotificationDetails(
+        presentAlert: true,
+        presentSound: true,
+        presentBadge: false,
+        presentBanner: true,
+        presentList: true,
+        categoryIdentifier: actionCategoryId,
+      );
+
+      final NotificationDetails notificationDetails = NotificationDetails(
         android: AndroidNotificationDetails(
           channelId ?? 'scheduled_notifications',
           'Scheduled Notifications',
@@ -303,14 +322,8 @@ class FirebaseMessagingHandlerNotificationService implements NotificationService
           priority: Priority.high,
           actions: actions?.map(_toAndroidAction).toList(),
         ),
-        iOS: DarwinNotificationDetails(
-          presentAlert: true,
-          presentSound: true,
-          presentBadge: false,
-          presentBanner: true,
-          presentList: true,
-          categoryIdentifier: actionCategoryId,
-        ),
+        iOS: darwinDetails,
+        macOS: darwinDetails,
       );
 
       _ensureInitialized();
@@ -352,7 +365,15 @@ class FirebaseMessagingHandlerNotificationService implements NotificationService
 
       _ensureInitialized();
 
-      final notificationDetails = NotificationDetails(
+      const DarwinNotificationDetails darwinDetails = DarwinNotificationDetails(
+        presentAlert: true,
+        presentSound: true,
+        presentBadge: false,
+        presentBanner: true,
+        presentList: true,
+      );
+
+      final NotificationDetails notificationDetails = NotificationDetails(
         android: AndroidNotificationDetails(
           channelId ?? 'recurring_notifications',
           'Recurring Notifications',
@@ -360,13 +381,8 @@ class FirebaseMessagingHandlerNotificationService implements NotificationService
           priority: Priority.high,
           actions: actions?.map(_toAndroidAction).toList(),
         ),
-        iOS: const DarwinNotificationDetails(
-          presentAlert: true,
-          presentSound: true,
-          presentBadge: false,
-          presentBanner: true,
-          presentList: true,
-        ),
+        iOS: darwinDetails,
+        macOS: darwinDetails,
       );
 
       final Map<String, dynamic> encodedPayload = payload ?? <String, dynamic>{};
@@ -912,21 +928,28 @@ class FirebaseMessagingHandlerNotificationService implements NotificationService
       case RepeatIntervalEnum.weekly:
         return date.add(const Duration(days: 7));
       case RepeatIntervalEnum.monthly:
+        final int nextYear = date.month == 12 ? date.year + 1 : date.year;
+        final int nextMonth = date.month == 12 ? 1 : date.month + 1;
+        final int maxDays = DateTime(nextYear, nextMonth + 1, 0).day;
+        final int safeDay = date.day > maxDays ? maxDays : date.day;
         return tz.TZDateTime(
           date.location,
-          date.year,
-          date.month + 1,
-          date.day,
+          nextYear,
+          nextMonth,
+          safeDay,
           date.hour,
           date.minute,
           date.second,
         );
       case RepeatIntervalEnum.yearly:
+        final int nextYear = date.year + 1;
+        final int maxDays = DateTime(nextYear, date.month + 1, 0).day;
+        final int safeDay = date.day > maxDays ? maxDays : date.day;
         return tz.TZDateTime(
           date.location,
-          date.year + 1,
+          nextYear,
           date.month,
-          date.day,
+          safeDay,
           date.hour,
           date.minute,
           date.second,

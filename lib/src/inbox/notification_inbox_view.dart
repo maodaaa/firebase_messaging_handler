@@ -58,6 +58,7 @@ class _NotificationInboxViewState extends State<NotificationInboxView> {
       _items.clear();
     });
     await _loadPage(reset: true);
+    if (!mounted) return;
     setState(() {
       _isLoading = false;
     });
@@ -71,6 +72,7 @@ class _NotificationInboxViewState extends State<NotificationInboxView> {
       _isLoadingMore = true;
     });
     await _loadPage(reset: false);
+    if (!mounted) return;
     setState(() {
       _isLoadingMore = false;
     });
@@ -81,6 +83,7 @@ class _NotificationInboxViewState extends State<NotificationInboxView> {
       page: reset ? 0 : _page,
       pageSize: widget.pageSize,
     );
+    if (!mounted) return;
 
     setState(() {
       if (reset) {
@@ -109,6 +112,7 @@ class _NotificationInboxViewState extends State<NotificationInboxView> {
     if (widget.onDelete != null) {
       await widget.onDelete!(ids);
     }
+    if (!mounted) return;
     setState(() {
       _items.removeWhere((NotificationInboxItem item) => ids.contains(item.id));
     });
@@ -120,6 +124,7 @@ class _NotificationInboxViewState extends State<NotificationInboxView> {
       return;
     }
     await widget.storage.markRead(<String>[item.id]);
+    if (!mounted) return;
     setState(() {
       final int index = _items.indexWhere(
         (NotificationInboxItem it) => it.id == item.id,

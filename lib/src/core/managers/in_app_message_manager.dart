@@ -51,23 +51,31 @@ class InAppMessageManager {
   Stream<InAppNotificationData> getMessageStream({
     bool includePendingStorageItems = true,
   }) {
+    void drainPendingMemoryQueue() {
+      if (_pendingMemoryQueue.isNotEmpty) {
+        for (final InAppNotificationData queued
+            in List<InAppNotificationData>.from(_pendingMemoryQueue)) {
+          _streamController?.add(queued);
+        }
+        _pendingMemoryQueue.clear();
+      }
+    }
+
     _streamController ??= StreamController<InAppNotificationData>.broadcast(
       onListen: () {
+        drainPendingMemoryQueue();
         if (includePendingStorageItems) {
           unawaited(_deliverPendingFromStorage());
         }
       },
     );
 
-    if (includePendingStorageItems && !_hasHydratedStorage) {
-      unawaited(_deliverPendingFromStorage());
+    if (_streamController!.hasListener) {
+      drainPendingMemoryQueue();
     }
 
-    if (_pendingMemoryQueue.isNotEmpty) {
-      for (final InAppNotificationData queued in _pendingMemoryQueue) {
-        _streamController?.add(queued);
-      }
-      _pendingMemoryQueue.clear();
+    if (includePendingStorageItems && !_hasHydratedStorage) {
+      unawaited(_deliverPendingFromStorage());
     }
 
     return _streamController!.stream;
@@ -117,7 +125,7 @@ class InAppMessageManager {
     }
 
     final String candidateId =
-        rawPayload['id'] as String? ?? message.messageId ?? _generateTempId();
+        rawPayload['id']?.toString() ?? message.messageId ?? _generateTempId();
     if (_processedMessageIds.contains(candidateId)) {
       return;
     }

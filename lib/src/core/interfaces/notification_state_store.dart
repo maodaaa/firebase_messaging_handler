@@ -27,7 +27,11 @@ class SharedPreferencesNotificationStateStore
   Future<Object?> read(String key) async {
     final String? encoded = await _readString(key);
     if (encoded == null) return null;
-    return jsonDecode(encoded) as Object?;
+    try {
+      return jsonDecode(encoded) as Object?;
+    } catch (_) {
+      return null;
+    }
   }
 
   @override

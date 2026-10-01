@@ -94,8 +94,7 @@ class InAppTemplatePresenter {
     late OverlayEntry entry;
     entry = OverlayEntry(
       builder: (context) => builder(context, () {
-        // Check if overlay is still available before removing
-        if (overlay.mounted) {
+        if (entry.mounted) {
           entry.remove();
         }
       }),
@@ -104,8 +103,7 @@ class InAppTemplatePresenter {
 
     await Future<void>.delayed(displayDuration);
 
-    // Check if overlay is still available before removing
-    if (overlay.mounted) {
+    if (entry.mounted) {
       entry.remove();
     }
   }
