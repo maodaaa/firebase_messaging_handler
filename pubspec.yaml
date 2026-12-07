@@ -15,11 +15,11 @@ dependencies:
     sdk: flutter
 
   # Firebase core and Cloud Messaging
-  firebase_core: ">=3.0.0 <5.0.0"
-  firebase_messaging: ">=16.0.4 <17.0.0"
-  
+  firebase_core: ">=5.2.0 <6.0.0"
+  firebase_messaging: ">=17.1.0 <18.0.0"
+
   # Local notifications for scheduling and custom handling
-  flutter_local_notifications: "^22.3.1"
+  flutter_local_notifications: ">=23.0.4 <24.0.0"
 
   # Persistent storage for configuration and caching
   shared_preferences: ">=2.3.0 <3.0.0"
